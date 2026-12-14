@@ -1,4 +1,4 @@
-// Espelha supabase/migrations/20260715120000_finance_hub_init.sql.
+// Espelha as migrations em supabase/migrations/.
 // Ao alterar o schema, atualize este arquivo (ou gere com
 // `supabase gen types typescript --project-id wtwhxpufdeslqlwdatgb`).
 //
@@ -70,6 +70,40 @@ export type Database = {
         };
         Update: {
           amount?: number;
+        };
+        Relationships: [];
+      };
+      monthly_salaries: {
+        Row: {
+          user_id: string;
+          month_key: string;
+          amount: number;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          month_key: string;
+          amount: number;
+        };
+        Update: {
+          amount?: number;
+        };
+        Relationships: [];
+      };
+      monthly_savings_rates: {
+        Row: {
+          user_id: string;
+          month_key: string;
+          savings_percent: number;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          month_key: string;
+          savings_percent: number;
+        };
+        Update: {
+          savings_percent?: number;
         };
         Relationships: [];
       };

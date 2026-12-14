@@ -4,10 +4,11 @@ import { useI18n } from '../i18n';
 
 type ExpenseListProps = {
   expenses: Expense[];
+  onEditExpense: (id: string) => void;
   onRemoveExpense: (id: string) => void;
 };
 
-export function ExpenseList({ expenses, onRemoveExpense }: ExpenseListProps) {
+export function ExpenseList({ expenses, onEditExpense, onRemoveExpense }: ExpenseListProps) {
   const { t, currency, categoryLabel, subcategoryLabel, locale } = useI18n();
   if (!expenses.length) {
     return (
@@ -54,9 +55,19 @@ export function ExpenseList({ expenses, onRemoveExpense }: ExpenseListProps) {
               </div>
               <div className="expense-item__amount">
                 <strong>{currency(expense.amount)}</strong>
-                <button type="button" onClick={() => onRemoveExpense(expense.id)} aria-label={t('removeExpense', { name: expense.title })}>
-                  {t('remove')}
-                </button>
+                <div className="expense-item__actions">
+                  <button
+                    className="expense-edit-button"
+                    type="button"
+                    onClick={() => onEditExpense(expense.id)}
+                    aria-label={t('editExpenseNamed', { name: expense.title })}
+                  >
+                    {t('edit')}
+                  </button>
+                  <button type="button" onClick={() => onRemoveExpense(expense.id)} aria-label={t('removeExpense', { name: expense.title })}>
+                    {t('remove')}
+                  </button>
+                </div>
               </div>
             </article>
           );

@@ -1055,6 +1055,14 @@ select option {
   font-size: 1.08rem;
 }
 
+.monthly-value-hint {
+  display: block;
+  margin-top: -6px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
 .savings-plan label {
   margin: 0;
   padding: 12px;
@@ -1088,6 +1096,11 @@ select option {
   background: rgba(255, 255, 255, 0.045);
   border: 1px solid var(--border);
   box-shadow: none;
+}
+
+.expense-form__actions {
+  display: grid;
+  gap: 10px;
 }
 
 .form-error {
@@ -1240,12 +1253,21 @@ select option {
   color: var(--text);
 }
 
+.expense-item__actions {
+  display: flex;
+  gap: 10px;
+}
+
 .expense-item button {
   border: 0;
   background: transparent;
   color: var(--danger);
   font-size: 0.8rem;
   font-weight: 800;
+}
+
+.expense-item button.expense-edit-button {
+  color: var(--primary-light);
 }
 
 .breakdown-row {

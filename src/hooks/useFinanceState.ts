@@ -3,6 +3,8 @@ import type { SetStateAction } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import {
   deleteExpenses,
+  deleteMonthlySalaries,
+  deleteMonthlySavingsRates,
   deleteMonthlySavings,
   emptyFinanceState,
   fetchFinanceState,
@@ -11,15 +13,19 @@ import {
   readLegacyState,
   archiveLegacyState,
   saveMonthlySaving,
-  saveSettings
+  saveMonthlySalary,
+  saveMonthlySavingsRate,
+  saveSettings,
+  updateExpense
 } from '../data/financeRepository';
 import type { FinanceSettings } from '../data/financeRepository';
 import type { FinanceState } from '../types';
 
 export type SyncStatus = 'loading' | 'ready' | 'saving' | 'error';
 
-// Salário, meta e "guardado no mês" vêm de inputs que disparam a cada tecla /
-// arrasto do slider. Sem debounce isso viraria uma requisição por caractere.
+// Salário, porcentagem de economia, meta e "guardado no mês" vêm de inputs
+// que disparam a cada tecla / arrasto do slider. Sem debounce isso viraria
+// uma requisição por caractere.
 const WRITE_DEBOUNCE_MS = 700;
 
 const isEmptyState = (state: FinanceState) =>
@@ -27,8 +33,21 @@ const isEmptyState = (state: FinanceState) =>
   state.goalName === '' &&
   state.goalAmount === 0 &&
   state.initialSaved === 0 &&
+  Object.keys(state.monthlySalaries ?? {}).length === 0 &&
+  Object.keys(state.monthlySavingsRates ?? {}).length === 0 &&
   Object.keys(state.monthlySavings ?? {}).length === 0 &&
   state.expenses.length === 0;
+
+const expensesEqual = (left: FinanceState['expenses'][number], right: FinanceState['expenses'][number]) =>
+  left.title === right.title &&
+  left.amount === right.amount &&
+  left.category === right.category &&
+  left.subcategory === right.subcategory &&
+  left.createdAt === right.createdAt &&
+  left.paymentMethod === right.paymentMethod &&
+  left.installments === right.installments &&
+  left.installmentGroupId === right.installmentGroupId &&
+  left.dueDate === right.dueDate;
 
 /**
  * Substitui o useLocalStorage mantendo a mesma assinatura de tupla, para que o
@@ -201,6 +220,38 @@ export function useFinanceState() {
 
       const prevSavings = prev.monthlySavings ?? {};
       const nextSavings = next.monthlySavings ?? {};
+      const prevSalaries = prev.monthlySalaries ?? {};
+      const nextSalaries = next.monthlySalaries ?? {};
+      const prevSavingsRates = prev.monthlySavingsRates ?? {};
+      const nextSavingsRates = next.monthlySavingsRates ?? {};
+
+      for (const [monthKey, amount] of Object.entries(nextSalaries)) {
+        if (prevSalaries[monthKey] !== amount) {
+          schedule(`salary:${monthKey}`, () => saveMonthlySalary(activeUserId, monthKey, amount));
+        }
+      }
+
+      const removedSalaryMonths = Object.keys(prevSalaries).filter((monthKey) => !(monthKey in nextSalaries));
+      if (removedSalaryMonths.length) {
+        removedSalaryMonths.forEach((monthKey) => cancelScheduled(`salary:${monthKey}`));
+        enqueue(() => deleteMonthlySalaries(activeUserId, removedSalaryMonths));
+      }
+
+      for (const [monthKey, savingsPercent] of Object.entries(nextSavingsRates)) {
+        if (prevSavingsRates[monthKey] !== savingsPercent) {
+          schedule(
+            `savings-rate:${monthKey}`,
+            () => saveMonthlySavingsRate(activeUserId, monthKey, savingsPercent)
+          );
+        }
+      }
+
+      const removedSavingsRateMonths = Object.keys(prevSavingsRates)
+        .filter((monthKey) => !(monthKey in nextSavingsRates));
+      if (removedSavingsRateMonths.length) {
+        removedSavingsRateMonths.forEach((monthKey) => cancelScheduled(`savings-rate:${monthKey}`));
+        enqueue(() => deleteMonthlySavingsRates(activeUserId, removedSavingsRateMonths));
+      }
 
       for (const [monthKey, amount] of Object.entries(nextSavings)) {
         if (prevSavings[monthKey] !== amount) {
@@ -221,6 +272,15 @@ export function useFinanceState() {
 
       const added = next.expenses.filter((expense) => !prevIds.has(expense.id));
       if (added.length) enqueue(() => insertExpenses(activeUserId, added));
+
+      const prevExpensesById = new Map(prev.expenses.map((expense) => [expense.id, expense]));
+      const updated = next.expenses.filter((expense) => {
+        const previous = prevExpensesById.get(expense.id);
+        return previous !== undefined && !expensesEqual(previous, expense);
+      });
+      if (updated.length) {
+        updated.forEach((expense) => enqueue(() => updateExpense(activeUserId, expense)));
+      }
 
       const removedIds = [...prevIds].filter((id) => !nextIds.has(id));
       if (removedIds.length) enqueue(() => deleteExpenses(activeUserId, removedIds));

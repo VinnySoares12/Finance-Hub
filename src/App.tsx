@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccountMenu } from './components/AccountMenu';
 import { CategoryBreakdown } from './components/CategoryBreakdown';
 import { ExpenseForm } from './components/ExpenseForm';
@@ -13,7 +13,7 @@ import { useI18n } from './i18n';
 import { exportExpensesToExcel } from './utils/formatters';
 import { uuid } from './utils/id';
 import { getSubcategory } from './data/categories';
-import type { CategoryKey, Expense, PaymentMethod, SubcategoryKey } from './types';
+import type { CategoryKey, Expense, ExpenseUpdate, PaymentMethod, SubcategoryKey } from './types';
 
 const now = new Date();
 const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -50,6 +50,8 @@ function App() {
   const [goalDraftAmount, setGoalDraftAmount] = useState(0);
   const [goalDraftInitialSaved, setGoalDraftInitialSaved] = useState(0);
   const [goalError, setGoalError] = useState('');
+  const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
+  const expenseFormRef = useRef<HTMLFormElement>(null);
 
   // Os rascunhos da meta não podem mais ser semeados no useState inicial: o
   // estado agora chega do Supabase depois da primeira renderização.
@@ -64,8 +66,13 @@ function App() {
     [selectedMonth, locale]
   );
   const monthlySavings = finance.monthlySavings ?? {};
+  const monthlySalaries = finance.monthlySalaries ?? {};
+  const monthlySavingsRates = finance.monthlySavingsRates ?? {};
+  const selectedMonthSalary = monthlySalaries[selectedMonth] ?? finance.salary;
+  const selectedMonthSavingsRate = monthlySavingsRates[selectedMonth] ?? finance.savingsPercent;
   const selectedMonthSaved = monthlySavings[selectedMonth] ?? 0;
   const selectedMonthLabel = months.find((month) => month.key === selectedMonth)?.label ?? '';
+  const editingExpense = finance.expenses.find((expense) => expense.id === editingExpenseId) ?? null;
 
   const totalSaved = useMemo(
     () => (finance.initialSaved ?? 0) + Object.values(monthlySavings).reduce((sum, value) => sum + Math.max(value, 0), 0),
@@ -83,22 +90,45 @@ function App() {
   );
 
   const plannedSavings = useMemo(
-    () => Math.max(finance.salary * (finance.savingsPercent / 100), 0),
-    [finance.salary, finance.savingsPercent]
+    () => Math.max(selectedMonthSalary * (selectedMonthSavingsRate / 100), 0),
+    [selectedMonthSalary, selectedMonthSavingsRate]
   );
 
   const remainingAmount = useMemo(
-    () => finance.salary - selectedMonthSaved - totalExpenses,
-    [finance.salary, selectedMonthSaved, totalExpenses]
+    () => selectedMonthSalary - selectedMonthSaved - totalExpenses,
+    [selectedMonthSalary, selectedMonthSaved, totalExpenses]
   );
 
+  useEffect(() => {
+    if (editingExpenseId) {
+      expenseFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [editingExpenseId]);
+
+  useEffect(() => {
+    setEditingExpenseId(null);
+  }, [selectedMonth]);
+
   const handleSalaryChange = (value: number) => {
-    setFinance((current) => ({ ...current, salary: value }));
+    setFinance((current) => ({
+      ...current,
+      salary: value,
+      monthlySalaries: {
+        ...(current.monthlySalaries ?? {}),
+        [selectedMonth]: value
+      }
+    }));
   };
 
   const handleSavingsChange = (value: string) => {
     const nextValue = Math.min(Math.max(Number(value), 0), 100);
-    setFinance((current) => ({ ...current, savingsPercent: nextValue }));
+    setFinance((current) => ({
+      ...current,
+      monthlySavingsRates: {
+        ...(current.monthlySavingsRates ?? {}),
+        [selectedMonth]: nextValue
+      }
+    }));
   };
 
   const handleMonthSavedChange = (value: number) => {
@@ -217,19 +247,37 @@ function App() {
   };
 
   const handleRemoveExpense = (id: string) => {
+    if (editingExpenseId === id) setEditingExpenseId(null);
     setFinance((current) => ({
       ...current,
       expenses: current.expenses.filter((expense) => expense.id !== id)
     }));
   };
 
+  const handleUpdateExpense = (id: string, update: ExpenseUpdate) => {
+    setFinance((current) => ({
+      ...current,
+      expenses: current.expenses.map((expense) =>
+        expense.id === id ? { ...expense, ...update } : expense
+      )
+    }));
+    setEditingExpenseId(null);
+  };
+
   const handleReset = () => {
+    setEditingExpenseId(null);
     setFinance((current) => {
       const nextMonthlySavings = { ...(current.monthlySavings ?? {}) };
+      const nextMonthlySalaries = { ...(current.monthlySalaries ?? {}) };
+      const nextMonthlySavingsRates = { ...(current.monthlySavingsRates ?? {}) };
       delete nextMonthlySavings[selectedMonth];
+      delete nextMonthlySalaries[selectedMonth];
+      delete nextMonthlySavingsRates[selectedMonth];
 
       return {
         ...current,
+        monthlySalaries: nextMonthlySalaries,
+        monthlySavingsRates: nextMonthlySavingsRates,
         monthlySavings: nextMonthlySavings,
         expenses: current.expenses.filter((expense) => expense.createdAt.slice(0, 7) !== selectedMonth)
       };
@@ -315,22 +363,24 @@ function App() {
             <label>
               {t('salary')}
               <MoneyInput
-                value={finance.salary}
+                value={selectedMonthSalary}
                 onValueChange={handleSalaryChange}
                 placeholder="Ex: 5000"
               />
+              <small className="monthly-value-hint">{t('monthlySalaryHint')}</small>
             </label>
 
             <label>
-              {t('savingsIntent', { percent: percent(finance.savingsPercent) })}
+              {t('savingsIntent', { percent: percent(selectedMonthSavingsRate) })}
               <input
                 className="range-input"
                 type="range"
                 min="0"
                 max="100"
-                value={finance.savingsPercent}
+                value={selectedMonthSavingsRate}
                 onChange={(event) => handleSavingsChange(event.target.value)}
               />
+              <small className="monthly-value-hint">{t('monthlySavingsRateHint')}</small>
             </label>
 
             <div className="savings-plan">
@@ -399,11 +449,17 @@ function App() {
             </button>
           </div>
 
-          <ExpenseForm onAddExpense={handleAddExpense} />
+          <ExpenseForm
+            formRef={expenseFormRef}
+            editingExpense={editingExpense}
+            onAddExpense={handleAddExpense}
+            onUpdateExpense={handleUpdateExpense}
+            onCancelEdit={() => setEditingExpenseId(null)}
+          />
         </section>
 
         <section className="metrics-grid" aria-label={t('summary')}>
-          <MetricCard label={t('salaryMetric')} value={finance.salary} icon="💼" eyebrow={t('income')} tone="positive" />
+          <MetricCard label={t('salaryMetric')} value={selectedMonthSalary} icon="💼" eyebrow={t('income')} tone="positive" />
           <MetricCard label={t('savedMonth')} value={selectedMonthSaved} icon="🏦" eyebrow={selectedMonthLabel} tone="neutral" />
           <MetricCard label={t('totalSaved')} value={totalSaved} icon="🎯" eyebrow={t('goal')} tone="positive" />
           <MetricCard
@@ -416,7 +472,11 @@ function App() {
         </section>
 
         <section className="content-grid">
-          <ExpenseList expenses={selectedMonthExpenses} onRemoveExpense={handleRemoveExpense} />
+          <ExpenseList
+            expenses={selectedMonthExpenses}
+            onEditExpense={setEditingExpenseId}
+            onRemoveExpense={handleRemoveExpense}
+          />
           <CategoryBreakdown expenses={selectedMonthExpenses} totalExpenses={totalExpenses} />
         </section>
 

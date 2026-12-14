@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import type { Ref } from 'react';
 import { categories, getCategory } from '../data/categories';
-import type { CategoryKey, ExpenseDraft, PaymentMethod, SubcategoryKey } from '../types';
+import type { CategoryKey, Expense, ExpenseDraft, ExpenseUpdate, PaymentMethod, SubcategoryKey } from '../types';
 import { useI18n } from '../i18n';
 import { parseMoney } from '../utils/formatters';
 import { SearchableSelect } from './SearchableSelect';
@@ -16,6 +17,10 @@ type ExpenseFormProps = {
     installments: number,
     dueDate: string
   ) => void;
+  editingExpense: Expense | null;
+  onUpdateExpense: (id: string, update: ExpenseUpdate) => void;
+  onCancelEdit: () => void;
+  formRef?: Ref<HTMLFormElement>;
 };
 
 const initialDraft: ExpenseDraft = {
@@ -28,10 +33,35 @@ const initialDraft: ExpenseDraft = {
   dueDate: ''
 };
 
-export function ExpenseForm({ onAddExpense }: ExpenseFormProps) {
+export function ExpenseForm({
+  onAddExpense,
+  editingExpense,
+  onUpdateExpense,
+  onCancelEdit,
+  formRef
+}: ExpenseFormProps) {
   const { t, categoryLabel, subcategoryLabel } = useI18n();
   const [draft, setDraft] = useState<ExpenseDraft>(initialDraft);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!editingExpense) {
+      setDraft(initialDraft);
+      setError('');
+      return;
+    }
+
+    setDraft({
+      title: editingExpense.title,
+      amount: String(editingExpense.amount),
+      category: editingExpense.category,
+      subcategory: editingExpense.subcategory,
+      paymentMethod: editingExpense.paymentMethod,
+      installments: editingExpense.installments ?? 1,
+      dueDate: editingExpense.dueDate ?? ''
+    });
+    setError('');
+  }, [editingExpense]);
 
   const categoryOptions = useMemo(
     () => categories.map((category) => ({
@@ -82,26 +112,33 @@ export function ExpenseForm({ onAddExpense }: ExpenseFormProps) {
       return;
     }
 
-    onAddExpense(
-      title,
-      amount,
-      draft.category,
-      draft.subcategory,
-      draft.paymentMethod,
-      draft.installments,
-      draft.dueDate
-    );
-    setDraft(initialDraft);
-    setError('');
+    if (editingExpense) {
+      onUpdateExpense(editingExpense.id, {
+        title,
+        amount,
+        category: draft.category,
+        subcategory: draft.subcategory
+      });
+    } else {
+      onAddExpense(
+        title,
+        amount,
+        draft.category,
+        draft.subcategory,
+        draft.paymentMethod,
+        draft.installments,
+        draft.dueDate
+      );
+    }
   };
 
   return (
-    <form className="expense-form panel" onSubmit={handleSubmit}>
+    <form ref={formRef} className="expense-form panel" onSubmit={handleSubmit}>
       <div className="section-title">
-        <span>➕</span>
+        <span>{editingExpense ? '✏️' : '➕'}</span>
         <div>
-          <p>{t('newExpense')}</p>
-          <strong>{t('addMonthlyExpense')}</strong>
+          <p>{t(editingExpense ? 'editExpense' : 'newExpense')}</p>
+          <strong>{t(editingExpense ? 'editExpenseHint' : 'addMonthlyExpense')}</strong>
         </div>
       </div>
 
@@ -152,18 +189,20 @@ export function ExpenseForm({ onAddExpense }: ExpenseFormProps) {
         />
       </label>
 
-      <label>
-        {t('paymentMethod')}
-        <select
-          value={draft.paymentMethod}
-          onChange={(event) => setDraft((current) => ({ ...current, paymentMethod: event.target.value as PaymentMethod, installments: 1 }))}
-        >
-          <option value="cash">{t('paymentCash')}</option>
-          <option value="credit">{t('paymentCredit')}</option>
-        </select>
-      </label>
+      {!editingExpense ? (
+        <label>
+          {t('paymentMethod')}
+          <select
+            value={draft.paymentMethod}
+            onChange={(event) => setDraft((current) => ({ ...current, paymentMethod: event.target.value as PaymentMethod, installments: 1 }))}
+          >
+            <option value="cash">{t('paymentCash')}</option>
+            <option value="credit">{t('paymentCredit')}</option>
+          </select>
+        </label>
+      ) : null}
 
-      {draft.paymentMethod === 'credit' && (
+      {!editingExpense && draft.paymentMethod === 'credit' ? (
         <label>
           {t('installments')}
           <select
@@ -177,23 +216,32 @@ export function ExpenseForm({ onAddExpense }: ExpenseFormProps) {
             ))}
           </select>
         </label>
-      )}
+      ) : null}
 
-      <label>
-        {t('dueDate')}
-        {draft.paymentMethod === 'cash' && <span style={{ fontSize: '0.85em', opacity: 0.7 }}>{t('dueDateRecurringHint')}</span>}
-        <input
-          type="date"
-          value={draft.dueDate}
-          onChange={(event) => setDraft((current) => ({ ...current, dueDate: event.target.value }))}
-        />
-      </label>
+      {!editingExpense ? (
+        <label>
+          {t('dueDate')}
+          {draft.paymentMethod === 'cash' && <span style={{ fontSize: '0.85em', opacity: 0.7 }}>{t('dueDateRecurringHint')}</span>}
+          <input
+            type="date"
+            value={draft.dueDate}
+            onChange={(event) => setDraft((current) => ({ ...current, dueDate: event.target.value }))}
+          />
+        </label>
+      ) : null}
 
       {error ? <p className="form-error">{error}</p> : null}
 
-      <button type="submit" className="primary-button">
-        {t('addExpense')}
-      </button>
+      <div className="expense-form__actions">
+        <button type="submit" className="primary-button">
+          {t(editingExpense ? 'updateExpense' : 'addExpense')}
+        </button>
+        {editingExpense ? (
+          <button type="button" className="ghost-button" onClick={onCancelEdit}>
+            {t('cancel')}
+          </button>
+        ) : null}
+      </div>
     </form>
   );
 }

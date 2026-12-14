@@ -32,12 +32,16 @@ export type Expense = {
   dueDate?: string;
 };
 
+export type ExpenseUpdate = Pick<Expense, 'title' | 'amount' | 'category' | 'subcategory'>;
+
 export type FinanceState = {
   salary: number;
   savingsPercent: number;
   goalName: string;
   goalAmount: number;
   initialSaved: number;
+  monthlySalaries: Record<string, number>;
+  monthlySavingsRates: Record<string, number>;
   monthlySavings: Record<string, number>;
   expenses: Expense[];
 };

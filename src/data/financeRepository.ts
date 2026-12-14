@@ -12,6 +12,8 @@ export const emptyFinanceState: FinanceState = {
   goalName: '',
   goalAmount: 0,
   initialSaved: 0,
+  monthlySalaries: {},
+  monthlySavingsRates: {},
   monthlySavings: {},
   expenses: []
 };
@@ -63,12 +65,14 @@ const toExpenseRow = (expense: Expense, userId: string) => ({
 });
 
 export async function fetchFinanceState(userId: string): Promise<FinanceState> {
-  const [settings, savings, expenses] = await Promise.all([
+  const [settings, salaries, savingsRates, savings, expenses] = await Promise.all([
     supabase
       .from('finance_settings')
-      .select('salary, savings_percent, goal_name, goal_amount, initial_saved')
+      .select('salary, goal_name, goal_amount, initial_saved')
       .eq('user_id', userId)
       .maybeSingle(),
+    supabase.from('monthly_salaries').select('month_key, amount').eq('user_id', userId),
+    supabase.from('monthly_savings_rates').select('month_key, savings_percent').eq('user_id', userId),
     supabase.from('monthly_savings').select('month_key, amount').eq('user_id', userId),
     supabase
       .from('expenses')
@@ -78,8 +82,20 @@ export async function fetchFinanceState(userId: string): Promise<FinanceState> {
   ]);
 
   if (settings.error) throw settings.error;
+  if (salaries.error) throw salaries.error;
+  if (savingsRates.error) throw savingsRates.error;
   if (savings.error) throw savings.error;
   if (expenses.error) throw expenses.error;
+
+  const monthlySalaries: Record<string, number> = {};
+  for (const row of salaries.data ?? []) {
+    monthlySalaries[row.month_key] = Number(row.amount);
+  }
+
+  const monthlySavingsRates: Record<string, number> = {};
+  for (const row of savingsRates.data ?? []) {
+    monthlySavingsRates[row.month_key] = Number(row.savings_percent);
+  }
 
   const monthlySavings: Record<string, number> = {};
   for (const row of savings.data ?? []) {
@@ -90,14 +106,14 @@ export async function fetchFinanceState(userId: string): Promise<FinanceState> {
     // A linha de settings é criada por trigger no signup, mas o fallback cobre
     // contas criadas antes da trigger existir.
     salary: settings.data ? Number(settings.data.salary) : emptyFinanceState.salary,
-    savingsPercent: settings.data
-      ? Number(settings.data.savings_percent)
-      : emptyFinanceState.savingsPercent,
+    savingsPercent: emptyFinanceState.savingsPercent,
     goalName: settings.data?.goal_name ?? emptyFinanceState.goalName,
     goalAmount: settings.data ? Number(settings.data.goal_amount) : emptyFinanceState.goalAmount,
     initialSaved: settings.data
       ? Number(settings.data.initial_saved)
       : emptyFinanceState.initialSaved,
+    monthlySalaries,
+    monthlySavingsRates,
     monthlySavings,
     expenses: ((expenses.data ?? []) as ExpenseRow[]).map(toExpense)
   };
@@ -131,6 +147,55 @@ export async function saveMonthlySaving(
   if (error) throw error;
 }
 
+export async function saveMonthlySalary(
+  userId: string,
+  monthKey: string,
+  amount: number
+): Promise<void> {
+  const { error } = await supabase
+    .from('monthly_salaries')
+    .upsert({ user_id: userId, month_key: monthKey, amount }, { onConflict: 'user_id,month_key' });
+
+  if (error) throw error;
+}
+
+export async function saveMonthlySavingsRate(
+  userId: string,
+  monthKey: string,
+  savingsPercent: number
+): Promise<void> {
+  const { error } = await supabase.from('monthly_savings_rates').upsert(
+    { user_id: userId, month_key: monthKey, savings_percent: savingsPercent },
+    { onConflict: 'user_id,month_key' }
+  );
+
+  if (error) throw error;
+}
+
+export async function deleteMonthlySalaries(userId: string, monthKeys: string[]): Promise<void> {
+  if (!monthKeys.length) return;
+
+  const { error } = await supabase
+    .from('monthly_salaries')
+    .delete()
+    .eq('user_id', userId)
+    .in('month_key', monthKeys);
+
+  if (error) throw error;
+}
+
+export async function deleteMonthlySavingsRates(userId: string, monthKeys: string[]): Promise<void> {
+  if (!monthKeys.length) return;
+
+  const { error } = await supabase
+    .from('monthly_savings_rates')
+    .delete()
+    .eq('user_id', userId)
+    .in('month_key', monthKeys);
+
+  if (error) throw error;
+}
+
 export async function deleteMonthlySavings(userId: string, monthKeys: string[]): Promise<void> {
   if (!monthKeys.length) return;
 
@@ -149,6 +214,26 @@ export async function insertExpenses(userId: string, expenses: Expense[]): Promi
   const { error } = await supabase
     .from('expenses')
     .insert(expenses.map((expense) => toExpenseRow(expense, userId)));
+
+  if (error) throw error;
+}
+
+export async function updateExpense(userId: string, expense: Expense): Promise<void> {
+  const { error } = await supabase
+    .from('expenses')
+    .update({
+      title: expense.title,
+      amount: expense.amount,
+      category: expense.category,
+      subcategory: expense.subcategory,
+      payment_method: expense.paymentMethod,
+      installments: expense.installments ?? null,
+      installment_group_id: expense.installmentGroupId ?? null,
+      due_date: expense.dueDate ?? null,
+      created_at: expense.createdAt
+    })
+    .eq('user_id', userId)
+    .eq('id', expense.id);
 
   if (error) throw error;
 }
@@ -177,6 +262,8 @@ const isUntouchedDemo = (state: FinanceState) =>
   state.goalName === '' &&
   state.goalAmount === 0 &&
   state.initialSaved === 0 &&
+  Object.keys(state.monthlySalaries ?? {}).length === 0 &&
+  Object.keys(state.monthlySavingsRates ?? {}).length === 0 &&
   Object.keys(state.monthlySavings ?? {}).length === 0 &&
   state.expenses.every(isSeedExpense);
 
@@ -215,10 +302,12 @@ export function readLegacyState(): FinanceState | null {
 
     const state: FinanceState = {
       salary: hasExampleSalary ? 0 : Number(parsed.salary) || 0,
-      savingsPercent: Number(parsed.savingsPercent) || 0,
+      savingsPercent: emptyFinanceState.savingsPercent,
       goalName: hasExampleGoal ? '' : (parsed.goalName ?? ''),
       goalAmount: hasExampleGoal ? 0 : Number(parsed.goalAmount) || 0,
       initialSaved: Number(parsed.initialSaved) || 0,
+      monthlySalaries: parsed.monthlySalaries ?? {},
+      monthlySavingsRates: parsed.monthlySavingsRates ?? {},
       monthlySavings: parsed.monthlySavings ?? {},
       expenses
     };
@@ -285,6 +374,34 @@ export async function importLocalState(userId: string, local: FinanceState): Pro
         user_id: userId,
         month_key: monthKey,
         amount
+      })),
+      { onConflict: 'user_id,month_key' }
+    );
+
+    if (error) throw error;
+  }
+
+  const salaryEntries = Object.entries(local.monthlySalaries ?? {});
+  if (salaryEntries.length) {
+    const { error } = await supabase.from('monthly_salaries').upsert(
+      salaryEntries.map(([monthKey, amount]) => ({
+        user_id: userId,
+        month_key: monthKey,
+        amount
+      })),
+      { onConflict: 'user_id,month_key' }
+    );
+
+    if (error) throw error;
+  }
+
+  const savingsRateEntries = Object.entries(local.monthlySavingsRates ?? {});
+  if (savingsRateEntries.length) {
+    const { error } = await supabase.from('monthly_savings_rates').upsert(
+      savingsRateEntries.map(([monthKey, savingsPercent]) => ({
+        user_id: userId,
+        month_key: monthKey,
+        savings_percent: savingsPercent
       })),
       { onConflict: 'user_id,month_key' }
     );
