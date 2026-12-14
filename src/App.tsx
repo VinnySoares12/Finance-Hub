@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccountMenu } from './components/AccountMenu';
+import { BudgetPanel } from './components/BudgetPanel';
 import { CategoryBreakdown } from './components/CategoryBreakdown';
 import { ExpenseForm } from './components/ExpenseForm';
 import { ExpenseList } from './components/ExpenseList';
@@ -70,6 +71,8 @@ function App() {
   const monthlySavingsRates = finance.monthlySavingsRates ?? {};
   const selectedMonthSalary = monthlySalaries[selectedMonth] ?? finance.salary;
   const selectedMonthSavingsRate = monthlySavingsRates[selectedMonth] ?? finance.savingsPercent;
+  const monthlyCategoryBudgets = finance.monthlyCategoryBudgets ?? {};
+  const selectedMonthBudgets = monthlyCategoryBudgets[selectedMonth] ?? {};
   const selectedMonthSaved = monthlySavings[selectedMonth] ?? 0;
   const selectedMonthLabel = months.find((month) => month.key === selectedMonth)?.label ?? '';
   const editingExpense = finance.expenses.find((expense) => expense.id === editingExpenseId) ?? null;
@@ -139,6 +142,39 @@ function App() {
         [selectedMonth]: value
       }
     }));
+  };
+
+  const handleCategoryBudgetChange = (categoryKey: CategoryKey, amount: number) => {
+    const normalizedAmount = Math.max(Math.round((amount + Number.EPSILON) * 100) / 100, 0);
+
+    setFinance((current) => {
+      const currentMonthBudgets = current.monthlyCategoryBudgets?.[selectedMonth] ?? {};
+      if (
+        (normalizedAmount > 0 && currentMonthBudgets[categoryKey] === normalizedAmount) ||
+        (normalizedAmount === 0 && !(categoryKey in currentMonthBudgets))
+      ) {
+        return current;
+      }
+
+      const nextMonthBudgets = { ...currentMonthBudgets };
+      if (normalizedAmount > 0) {
+        nextMonthBudgets[categoryKey] = normalizedAmount;
+      } else {
+        delete nextMonthBudgets[categoryKey];
+      }
+
+      const nextMonthlyCategoryBudgets = { ...(current.monthlyCategoryBudgets ?? {}) };
+      if (Object.keys(nextMonthBudgets).length) {
+        nextMonthlyCategoryBudgets[selectedMonth] = nextMonthBudgets;
+      } else {
+        delete nextMonthlyCategoryBudgets[selectedMonth];
+      }
+
+      return {
+        ...current,
+        monthlyCategoryBudgets: nextMonthlyCategoryBudgets
+      };
+    });
   };
 
   const handleSaveGoal = () => {
@@ -270,15 +306,18 @@ function App() {
       const nextMonthlySavings = { ...(current.monthlySavings ?? {}) };
       const nextMonthlySalaries = { ...(current.monthlySalaries ?? {}) };
       const nextMonthlySavingsRates = { ...(current.monthlySavingsRates ?? {}) };
+      const nextMonthlyCategoryBudgets = { ...(current.monthlyCategoryBudgets ?? {}) };
       delete nextMonthlySavings[selectedMonth];
       delete nextMonthlySalaries[selectedMonth];
       delete nextMonthlySavingsRates[selectedMonth];
+      delete nextMonthlyCategoryBudgets[selectedMonth];
 
       return {
         ...current,
         monthlySalaries: nextMonthlySalaries,
         monthlySavingsRates: nextMonthlySavingsRates,
         monthlySavings: nextMonthlySavings,
+        monthlyCategoryBudgets: nextMonthlyCategoryBudgets,
         expenses: current.expenses.filter((expense) => expense.createdAt.slice(0, 7) !== selectedMonth)
       };
     });
@@ -478,6 +517,12 @@ function App() {
             onRemoveExpense={handleRemoveExpense}
           />
           <CategoryBreakdown expenses={selectedMonthExpenses} totalExpenses={totalExpenses} />
+          <BudgetPanel
+            monthLabel={selectedMonthLabel}
+            expenses={selectedMonthExpenses}
+            budgets={selectedMonthBudgets}
+            onBudgetChange={handleCategoryBudgetChange}
+          />
         </section>
 
         <footer className="site-footer">

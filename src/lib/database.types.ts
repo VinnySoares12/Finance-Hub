@@ -107,6 +107,25 @@ export type Database = {
         };
         Relationships: [];
       };
+      monthly_category_budgets: {
+        Row: {
+          user_id: string;
+          month_key: string;
+          category_key: string;
+          amount: number;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          month_key: string;
+          category_key: string;
+          amount: number;
+        };
+        Update: {
+          amount?: number;
+        };
+        Relationships: [];
+      };
       expenses: {
         Row: {
           id: string;

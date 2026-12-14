@@ -43,6 +43,7 @@ export type FinanceState = {
   monthlySalaries: Record<string, number>;
   monthlySavingsRates: Record<string, number>;
   monthlySavings: Record<string, number>;
+  monthlyCategoryBudgets: Record<string, Record<CategoryKey, number>>;
   expenses: Expense[];
 };
 

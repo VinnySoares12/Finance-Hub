@@ -1176,6 +1176,98 @@ select option {
   margin-top: 20px;
 }
 
+.budget-panel {
+  grid-column: 1 / -1;
+}
+
+.budget-panel__progress-list,
+.budget-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.budget-progress,
+.budget-editor__item {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: rgba(18, 12, 29, 0.44);
+}
+
+.budget-progress__topline,
+.budget-editor__category {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.budget-progress__topline strong,
+.budget-editor__category {
+  color: var(--text);
+}
+
+.budget-progress__topline strong span,
+.budget-editor__category span {
+  margin-right: 8px;
+}
+
+.budget-progress__topline small {
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.budget-progress__track {
+  overflow: hidden;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.budget-progress__track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary-light);
+  transition: width 0.2s ease;
+}
+
+.budget-progress.is-warning .budget-progress__track i {
+  background: var(--warning);
+}
+
+.budget-progress.is-limit .budget-progress__track i,
+.budget-progress.is-over .budget-progress__track i {
+  background: var(--danger);
+}
+
+.budget-progress__status {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.budget-progress.is-warning .budget-progress__status {
+  color: var(--warning);
+}
+
+.budget-progress.is-limit .budget-progress__status,
+.budget-progress.is-over .budget-progress__status {
+  color: var(--danger);
+}
+
+.budget-panel__toggle {
+  margin: 14px 0;
+}
+
+.budget-editor__item label {
+  margin: 0;
+  font-size: 0.82rem;
+}
+
 .expense-list__items,
 .breakdown__items {
   display: grid;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SetStateAction } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import {
+  deleteCategoryBudgets,
   deleteExpenses,
   deleteMonthlySalaries,
   deleteMonthlySavingsRates,
@@ -12,6 +13,7 @@ import {
   insertExpenses,
   readLegacyState,
   archiveLegacyState,
+  saveCategoryBudget,
   saveMonthlySaving,
   saveMonthlySalary,
   saveMonthlySavingsRate,
@@ -36,6 +38,7 @@ const isEmptyState = (state: FinanceState) =>
   Object.keys(state.monthlySalaries ?? {}).length === 0 &&
   Object.keys(state.monthlySavingsRates ?? {}).length === 0 &&
   Object.keys(state.monthlySavings ?? {}).length === 0 &&
+  Object.keys(state.monthlyCategoryBudgets ?? {}).length === 0 &&
   state.expenses.length === 0;
 
 const expensesEqual = (left: FinanceState['expenses'][number], right: FinanceState['expenses'][number]) =>
@@ -224,6 +227,8 @@ export function useFinanceState() {
       const nextSalaries = next.monthlySalaries ?? {};
       const prevSavingsRates = prev.monthlySavingsRates ?? {};
       const nextSavingsRates = next.monthlySavingsRates ?? {};
+      const prevCategoryBudgets = prev.monthlyCategoryBudgets ?? {};
+      const nextCategoryBudgets = next.monthlyCategoryBudgets ?? {};
 
       for (const [monthKey, amount] of Object.entries(nextSalaries)) {
         if (prevSalaries[monthKey] !== amount) {
@@ -251,6 +256,30 @@ export function useFinanceState() {
       if (removedSavingsRateMonths.length) {
         removedSavingsRateMonths.forEach((monthKey) => cancelScheduled(`savings-rate:${monthKey}`));
         enqueue(() => deleteMonthlySavingsRates(activeUserId, removedSavingsRateMonths));
+      }
+
+      for (const [monthKey, budgets] of Object.entries(nextCategoryBudgets)) {
+        const previousBudgets = prevCategoryBudgets[monthKey] ?? {};
+        for (const [categoryKey, amount] of Object.entries(budgets)) {
+          if (previousBudgets[categoryKey] !== amount) {
+            schedule(
+              `budget:${monthKey}:${categoryKey}`,
+              () => saveCategoryBudget(activeUserId, monthKey, categoryKey, amount)
+            );
+          }
+        }
+      }
+
+      for (const [monthKey, budgets] of Object.entries(prevCategoryBudgets)) {
+        const nextBudgets = nextCategoryBudgets[monthKey] ?? {};
+        const removedCategoryKeys = Object.keys(budgets)
+          .filter((categoryKey) => !(categoryKey in nextBudgets));
+        if (removedCategoryKeys.length) {
+          removedCategoryKeys.forEach((categoryKey) =>
+            cancelScheduled(`budget:${monthKey}:${categoryKey}`)
+          );
+          enqueue(() => deleteCategoryBudgets(activeUserId, monthKey, removedCategoryKeys));
+        }
       }
 
       for (const [monthKey, amount] of Object.entries(nextSavings)) {
