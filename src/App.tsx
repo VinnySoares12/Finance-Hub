@@ -510,6 +510,13 @@ function App() {
           />
         </section>
 
+        <BudgetPanel
+          monthLabel={selectedMonthLabel}
+          expenses={selectedMonthExpenses}
+          budgets={selectedMonthBudgets}
+          onBudgetChange={handleCategoryBudgetChange}
+        />
+
         <section className="content-grid">
           <ExpenseList
             expenses={selectedMonthExpenses}
@@ -517,12 +524,6 @@ function App() {
             onRemoveExpense={handleRemoveExpense}
           />
           <CategoryBreakdown expenses={selectedMonthExpenses} totalExpenses={totalExpenses} />
-          <BudgetPanel
-            monthLabel={selectedMonthLabel}
-            expenses={selectedMonthExpenses}
-            budgets={selectedMonthBudgets}
-            onBudgetChange={handleCategoryBudgetChange}
-          />
         </section>
 
         <footer className="site-footer">
